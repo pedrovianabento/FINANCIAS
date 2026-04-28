@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minhas Finanças - Controle Pessoal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    
+    * { font-family: 'Inter', sans-serif; }
+    
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+    
+    .glass {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    
+    .card-hover {
+      transition: all 0.3s ease;
+    }
+    
+    .card-hover:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+    
+    .gradient-text {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    
+    .income { color: #10b981; }
+    .expense { color: #ef4444; }
+    .balance { color: #3b82f6; }
+    
+    .animate-fade-in {
+      animation: fadeIn 0.5s ease-out;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    
+    .chart-container {
+      position: relative;
+      height: 300px;
+    }
+  </style>
+</head>
+<body class="p-4 md:p-8">
+  <div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <header class="glass rounded-3xl p-6 mb-6 animate-fade-in">
+      <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-2xl shadow-lg">
+            <i class="fa-solid fa-wallet"></i>
+          </div>
+          <div>
+            <h1 class="text-2xl font-bold text-gray-800">Minhas Finanças</h1>
+            <p class="text-gray-500">Controle completo de receitas e despesas</p>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <button onclick="exportToExcel()" class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-xl font-medium transition-all flex items-center gap-2">
+            <i class="fa-solid fa-file-excel"></i>
+            Exportar Excel
+          </button>
+          <button onclick="clearAllData()" class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl font-medium transition-all flex items-center gap-2">
+            <i class="fa-solid fa-trash"></i>
+            Limpar Tudo
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <div class="glass rounded-2xl p-6 card-hover animate-fade-in" style="animation-delay: 0.1s">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-gray-500 text-sm font-medium">Saldo Atual</span>
+          <div class="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
+            <i class="fa-solid fa-scale-balanced text-blue-600"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold balance" id="totalBalance">R$ 0,00</div>
+        <div class="text-sm text-gray-400 mt-1">Disponível</div>
+      </div>
+
+      <div class="glass rounded-2xl p-6 card-hover animate-fade-in" style="animation-delay: 0.2s">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-gray-500 text-sm font-medium">Receitas</span>
+          <div class="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center">
+            <i class="fa-solid fa-arrow-trend-up text-green-600"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold income" id="totalIncome">R$ 0,00</div>
+        <div class="text-sm text-gray-400 mt-1">Este mês</div>
+      </div>
+
+      <div class="glass rounded-2xl p-6 card-hover animate-fade-in" style="animation-delay: 0.3s">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-gray-500 text-sm font-medium">Despesas</span>
+          <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center">
+            <i class="fa-solid fa-arrow-trend-down text-red-600"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold expense" id="totalExpense">R$ 0,00</div>
+        <div class="text-sm text-gray-400 mt-1">Este mês</div>
+      </div>
+
+      <div class="glass rounded-2xl p-6 card-hover animate-fade-in" style="animation-delay: 0.4s">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-gray-500 text-sm font-medium">Economia</span>
+          <div class="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center">
+            <i class="fa-solid fa-piggy-bank text-purple-600"></i>
+          </div>
+        </div>
+        <div class="text-3xl font-bold text-purple-600" id="savingsRate">0%</div>
+        <div class="text-sm text-gray-400 mt-1">Taxa de economia</div>
+      </div>
+    </div>
+
+    <!-- Add Transaction Form -->
+    <div class="glass rounded-2xl p-6 mb-6 animate-fade-in" style="animation-delay: 0.5s">
+      <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-plus-circle text-blue-500"></i>
+        Nova Transação
+      </h2>
+      <form id="transactionForm" class="grid grid-cols-1 md:grid-cols-6 gap-4">
+        <div class="md:col-span-1">
+          <label class="block text-sm font-medium text-gray-600 mb-1">Tipo</label>
+          <select id="type" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="updateCategories()">
+            <option value="income">Receita</option>
+            <option value="expense">Despesa</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-600 mb-1">Descrição</label>
+          <input type="text" id="description" placeholder="Ex: Salário, Aluguel..." class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+        </div>
+        <div class="md:col-span-1">
+          <label class="block text-sm font-medium text-gray-600 mb-1">Valor</label>
+          <input type="number" id="amount" placeholder="0,00" step="0.01" min="0" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+        </div>
+        <div class="md:col-span-1">
+          <label class="block text-sm font-medium text-gray-600 mb-1">Categoria</label>
+          <select id="category" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <!-- Categories populated by JS -->
+          </select>
+        </div>
+        <div class="md:col-span-1">
+          <label class="block text-sm font-medium text-gray-600 mb-1">Data</label>
+          <input type="date" id="date" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+        </div>
+        <div class="md:col-span-6">
+          <button type="submit" class="w-full md:w-auto px-8 py-3 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-bold rounded-xl transition-all transform hover:scale-105 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-check"></i>
+            Adicionar Transação
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+      <!-- Pie Chart -->
+      <div class="glass rounded-2xl p-6 animate-fade-in" style="animation-delay: 0.6s">
+        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-chart-pie text-purple-500"></i>
+          Despesas por Categoria
+        </h3>
+        <div class="chart-container">
+          <canvas id="pieChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Bar Chart -->
+      <div class="glass rounded-2xl p-6 animate-fade-in" style="animation-delay: 0.7s">
+        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-chart-bar text-blue-500"></i>
+          Receitas vs Despesas
+        </h3>
+        <div class="chart-container">
+          <canvas id="barChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Line Chart -->
+      <div class="glass rounded-2xl p-6 animate-fade-in" style="animation-delay: 0.8s">
+        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-chart-line text-green-500"></i>
+          Evolução do Saldo
+        </h3>
+        <div class="chart-container">
+          <canvas id="lineChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Doughnut Chart -->
+      <div class="glass rounded-2xl p-6 animate-fade-in" style="animation-delay: 0.9s">
+        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-chart-simple text-orange-500"></i>
+          Receitas por Categoria
+        </h3>
+        <div class="chart-container">
+          <canvas id="doughnutChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Transactions List -->
+    <div class="glass rounded-2xl p-6 animate-fade-in" style="animation-delay: 1s">
+      <div class="flex flex-col md:flex-row justify-between items-center mb-4 gap-4">
+        <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+          <i class="fa-solid fa-list text-gray-500"></i>
+          Histórico de Transações
+        </h2>
+        <div class="flex gap-2">
+          <input type="text" id="searchInput" placeholder="Buscar..." class="px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterTransactions()">
+          <select id="filterType" class="px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="filterTransactions()">
+            <option value="all">Todos</option>
+            <option value="income">Receitas</option>
+            <option value="expense">Despesas</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="overflow-x-auto">
+        <table class="w-full">
+          <thead>
+            <tr class="border-b border-gray-200">
+              <th class="text-left py-3 px-4 text-sm font-semibold text-gray-600">Data</th>
+              <th class="text-left py-3 px-4 text-sm font-semibold text-gray-600">Descrição</th>
+              <th class="text-left py-3 px-4 text-sm font-semibold text-gray-600">Categoria</th>
+              <th class="text-left py-3 px-4 text-sm font-semibold text-gray-600">Tipo</th>
+              <th class="text-right py-3 px-4 text-sm font-semibold text-gray-600">Valor</th>
+              <th class="text-center py-3 px-4 text-sm font-semibold text-gray-600">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsTable">
+            <!-- Transactions populated by JS -->
+          </tbody>
+        </table>
+      </div>
+      
+      <div id="emptyState" class="text-center py-12 hidden">
+        <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
+          <i class="fa-solid fa-inbox text-3xl text-gray-400"></i>
+        </div>
+        <p class="text-gray-500">Nenhuma transação encontrada</p>
+        <p class="text-gray-400 text-sm">Adicione sua primeira receita ou despesa</p>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="mt-8 text-center text-white/70 text-sm">
+      <p>💰 Minhas Finanças - Seus dados ficam salvos apenas neste navegador</p>
+    </footer>
+  </div>
+
+  <script>
+    // Categories
+    const incomeCategories = [
+      { id: 'salary', name: 'Salário', icon: 'fa-money-bill-wave' },
+      { id: 'freelance', name: 'Freelance', icon: 'fa-laptop-code' },
+      { id: 'investment', name: 'Investimentos', icon: 'fa-chart-line' },
+      { id: 'gift', name: 'Presente', icon: 'fa-gift' },
+      { id: 'other_income', name: 'Outros', icon: 'fa-plus' }
+    ];
+
+    const expenseCategories = [
+      { id: 'food', name: 'Alimentação', icon: 'fa-utensils' },
+      { id: 'transport', name: 'Transporte', icon: 'fa-car' },
+      { id: 'housing', name: 'Moradia', icon: 'fa-house' },
+      { id: 'health', name: 'Saúde', icon: 'fa-heart-pulse' },
+      { id: 'education', name: 'Educação', icon: 'fa-graduation-cap' },
+      { id: 'leisure', name: 'Lazer', icon: 'fa-gamepad' },
+      { id: 'shopping', name: 'Compras', icon: 'fa-bag-shopping' },
+      { id: 'bills', name: 'Contas', icon: 'fa-file-invoice-dollar' },
+      { id: 'other_expense', name: 'Outros', icon: 'fa-minus' }
+    ];
+
+    // State
+    let transactions = JSON.parse(localStorage.getItem('transactions')) || [];
+    let pieChart, barChart, lineChart, doughnutChart;
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('date').valueAsDate = new Date();
+      updateCategories();
+      updateUI();
+    });
+
+    // Update categories based on type
+    function updateCategories() {
+      const type = document.getElementById('type').value;
+      const categorySelect = document.getElementById('category');
+      const categories = type === 'income' ? incomeCategories : expenseCategories;
+      
+      categorySelect.innerHTML = categories.map(cat => 
+        `<option value="${cat.id}">${cat.name}</option>`
+      ).join('');
+    }
+
+    // Add transaction
+    document.getElementById('transactionForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      
+      const transaction = {
+        id: Date.now(),
+        type: document.getElementById('type').value,
+        description: document.getElementById('description').value,
+        amount: parseFloat(document.getElementById('amount').value),
+        category: document.getElementById('category').value,
+        date: document.getElementById('date').value
+      };
+      
+      transactions.push(transaction);
+      transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+      
+      saveTransactions();
+      updateUI();
+      e.target.reset();
+      document.getElementById('date').valueAsDate = new Date();
+      updateCategories();
+    });
+
+    // Save to localStorage
+    function saveTransactions() {
+      localStorage.setItem('transactions', JSON.stringify(transactions));
+    }
+
+    // Delete transaction
+    function deleteTransaction(id) {
+      if (confirm('Tem certeza que deseja excluir esta transação?')) {
+        transactions = transactions.filter(t => t.id !== id);
+        saveTransactions();
+        updateUI();
+      }
+    }
+
+    // Clear all data
+    function clearAllData() {
+      if (confirm('ATENÇÃO: Isso apagará TODAS as suas transações. Deseja continuar?')) {
+        transactions = [];
+        saveTransactions();
+        updateUI();
+      }
+    }
+
+    // Update UI
+    function updateUI() {
+      updateSummary();
+      renderTransactions();
+      updateCharts();
+    }
+
+    // Update summary cards
+    function updateSummary() {
+      const income = transactions
+        .filter(t => t.type === 'income')
+        .reduce((sum, t) => sum + t.amount, 0);
+      
+      const expense = transactions
+        .filter(t => t.type === 'expense')
+        .reduce((sum, t) => sum + t.amount, 0);
+      
+      const balance = income - expense;
+      const savingsRate = income > 0 ? ((income - expense) / income * 100).toFixed(1) : 0;
+
+      document.getElementById('totalIncome').textContent = formatCurrency(income);
+      document.getElementById('totalExpense').textContent = formatCurrency(expense);
+      document.getElementById('totalBalance').textContent = formatCurrency(balance);
+      document.getElementById('savingsRate').textContent = savingsRate + '%';
+    }
+
+    // Render transactions table
+    function renderTransactions() {
+      const tbody = document.getElementById('transactionsTable');
+      const emptyState = document.getElementById('emptyState');
+      const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+      const filterType = document.getElementById('filterType').value;
+      
+      let filtered = transactions.filter(t => {
+        const matchesSearch = t.description.toLowerCase().includes(searchTerm);
+        const matchesType = filterType === 'all' || t.type === filterType;
+        return matchesSearch && matchesType;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      
+      emptyState.classList.add('hidden');
+      
+      tbody.innerHTML = filtered.map(t => {
+        const category = getCategoryName(t.type, t.category);
+        const isIncome = t.type === 'income';
+        
+        return `
+          <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+            <td class="py-3 px-4 text-sm text-gray-600">${formatDate(t.date)}</td>
+            <td class="py-3 px-4 font-medium text-gray-800">${t.description}</td>
+            <td class="py-3 px-4">
+              <span class="px-3 py-1 rounded-full text-xs font-medium ${isIncome ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
+                ${category}
+              </span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="flex items-center gap-1 ${isIncome ? 'text-green-600' : 'text-red-600'}">
+                <i class="fa-solid ${isIncome ? 'fa-arrow-up' : 'fa-arrow-down'}"></i>
+                ${isIncome ? 'Receita' : 'Despesa'}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right font-bold ${isIncome ? 'text-green-600' : 'text-red-600'}">
+              ${isIncome ? '+' : '-'} ${formatCurrency(t.amount)}
+            </td>
+            <td class="py-3 px-4 text-center">
+              <button onclick="deleteTransaction(${t.id})" class="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Filter transactions
+    function filterTransactions() {
+      renderTransactions();
+    }
+
+    // Get category name
+    function getCategoryName(type, id) {
+      const categories = type === 'income' ? incomeCategories : expenseCategories;
+      const category = categories.find(c => c.id === id);
+      return category ? category.name : id;
+    }
+
+    // Update charts
+    function updateCharts() {
+      updatePieChart();
+      updateBarChart();
+      updateLineChart();
+      updateDoughnutChart();
+    }
+
+    // Pie Chart - Expenses by Category
+    function updatePieChart() {
+      const ctx = document.getElementById('pieChart').getContext('2d');
+      
+      const expensesByCategory = {};
+      transactions
+        .filter(t => t.type === 'expense')
+        .forEach(t => {
+          const catName = getCategoryName('expense', t.category);
+          expensesByCategory[catName] = (expensesByCategory[catName] || 0) + t.amount;
+        });
+
+      if (pieChart) pieChart.destroy();
+      
+      pieChart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: Object.keys(expensesByCategory),
+          datasets: [{
+            data: Object.values(expensesByCategory),
+            backgroundColor: ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    // Bar Chart - Income vs Expense
+    function updateBarChart() {
+      const ctx = document.getElementById('barChart').getContext('2d');
+      
+      const monthlyData = {};
+      transactions.forEach(t => {
+        const month = t.date.substring(0, 7);
+        if (!monthlyData[month]) {
+          monthlyData[month] = { income: 0, expense: 0 };
+        }
+        monthlyData[month][t.type] += t.amount;
+      });
+
+      const sortedMonths = Object.keys(monthlyData).sort().slice(-6);
+
+      if (barChart) barChart.destroy();
+      
+      barChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: sortedMonths.map(m => m.substring(5) + '/' + m.substring(0, 4)),
+          datasets: [
+            {
+              label: 'Receitas',
+              data: sortedMonths.map(m => monthlyData[m].income),
+              backgroundColor: '#10b981'
+            },
+            {
+              label: 'Despesas',
+              data: sortedMonths.map(m => monthlyData[m].expense),
+              backgroundColor: '#ef4444'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    // Line Chart - Balance Evolution
+    function updateLineChart() {
+      const ctx = document.getElementById('lineChart').getContext('2d');
+      
+      const sortedTransactions = [...transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+      let balance = 0;
+      const balanceData = [];
+      const dates = [];
+      
+      sortedTransactions.forEach(t => {
+        balance += t.type === 'income' ? t.amount : -t.amount;
+        dates.push(formatDate(t.date));
+        balanceData.push(balance);
+      });
+
+      if (lineChart) lineChart.destroy();
+      
+      lineChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: dates,
+          datasets: [{
+            label: 'Saldo Acumulado',
+            data: balanceData,
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            fill: true,
+            tension: 0.4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    // Doughnut Chart - Income by Category
+    function updateDoughnutChart() {
+      const ctx = document.getElementById('doughnutChart').getContext('2d');
+      
+      const incomeByCategory = {};
+      transactions
+        .filter(t => t.type === 'income')
+        .forEach(t => {
+          const catName = getCategoryName('income', t.category);
+          incomeByCategory[catName] = (incomeByCategory[catName] || 0) + t.amount;
+        });
+
+      if (doughnutChart) doughnutChart.destroy();
+      
+      doughnutChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(incomeByCategory),
+          datasets: [{
+            data: Object.values(incomeByCategory),
+            backgroundColor: ['#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#f59e0b']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    // Export to Excel
+    function exportToExcel() {
+      if (transactions.length === 0) {
+        alert('Nenhuma transação para exportar!');
+        return;
+      }
+
+      const data = transactions.map(t => ({
+        Data: formatDate(t.date),
+        Tipo: t.type === 'income' ? 'Receita' : 'Despesa',
+        Descricao: t.description,
+        Categoria: getCategoryName(t.type, t.category),
+        Valor: t.amount
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Transacoes');
+      
+      const date = new Date().toISOString().split('T')[0];
+      XLSX.writeFile(wb, `Minhas_Financas_${date}.xlsx`);
+    }
+
+    // Format currency
+    function formatCurrency(value) {
+      return new Intl.NumberFormat('pt-BR', {
+        style: 'currency',
+        currency: 'BRL'
+      }).format(value);
+    }
+
+    // Format date
+    function formatDate(dateString) {
+      const [year, month, day] = dateString.split('-');
+      return `${day}/${month}/${year}`;
+    }
+  </script>
+</body>
+</html>
